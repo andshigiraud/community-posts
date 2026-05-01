@@ -54,15 +54,14 @@ The following **additional** features are implemented:
 ## Video Walkthrough
 
 Here's a walkthrough of implemented user stories:
+- Main Post
+ <img src='./src/assets/community.gif' title='Video Walkthrough' width='' alt='Video Walkthrough' /> 
 
-<img src='http://i.imgur.com/link/to/your/gif/file.gif' title='Video Walkthrough' width='' alt='Video Walkthrough' />
+- Deployment
+ <img src='./src/assets/.gif' title='Video Walkthrough' width='' alt='Video Walkthrough' /> 
 
-<!-- Replace this with whatever GIF tool you used! -->
 GIF created with ...  
-<!-- Recommended tools:
-[Kap](https://getkap.co/) for macOS
-[ScreenToGif](https://www.screentogif.com/) for Windows
-[peek](https://github.com/phw/peek) for Linux. -->
+[LiceCap] (https://www.cockos.com/licecap/) <!--For windows -->
 
 ## Notes
 
