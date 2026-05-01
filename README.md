@@ -48,6 +48,9 @@ The following **optional** features are implemented:
 
 - [x] Google sign up, login, logout
 - [x] Responsive to mobile app design
+- [x] Added an option where only user that are logged in can post
+- [x] No one except the creator of the post can edit or delete a post
+- [x] Added the time the post was created, same for comments
 
 
 
@@ -62,7 +65,7 @@ Here's a walkthrough of implemented user stories:
  <img src='./src/assets/community.gif' title='Video Walkthrough' width='' alt='Video Walkthrough' /> 
 
 - Deployment
- <img src='./src/assets/.gif' title='Video Walkthrough' width='' alt='Video Walkthrough' /> 
+ <img src='./src/assets/deployment.gif' title='Video Walkthrough' width='' alt='Video Walkthrough' /> 
 
 GIF created with ...  
 [LiceCap] (https://www.cockos.com/licecap/) <!--For windows -->
@@ -70,6 +73,7 @@ GIF created with ...
 ## Notes
 
 Describe any challenges encountered while building the app.
+While building this app, i had a bunch issues with the database, the google login was a nightmare as everytime i fix something, something else broke. It was grind for sure. Used AI as guidance for the CSS part of the code as to making everything looks good and making sure everything is working as they suppose to. The netlify was not that difficult to process and deploy the app. The main issues was the google login, as for the apple one its not working since i need to pay to enroll to their developper part. 
 
 ## License
 

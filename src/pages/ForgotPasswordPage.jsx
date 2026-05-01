@@ -14,8 +14,6 @@ export default function ForgotPasswordPage() {
     setSubmitting(true);
 
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      // After clicking the email link, Supabase redirects here.
-      // Make sure this URL is in your Supabase redirect allow-list.
       redirectTo: `${window.location.origin}/reset-password`,
     });
 

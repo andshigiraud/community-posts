@@ -11,8 +11,6 @@ import ResetPasswordPage from './pages/ResetPasswordPage';
 
 function App() {
   return (
-    // AuthProvider must wrap BrowserRouter so Navbar can use both
-    // useAuth() and react-router hooks at the same time.
     <AuthProvider>
       <BrowserRouter>
         <Navbar />
