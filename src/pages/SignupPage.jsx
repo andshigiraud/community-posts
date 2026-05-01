@@ -54,8 +54,7 @@ export default function SignupPage() {
 
   if (loading) return null;
 
-  // After successful signup, Supabase sends a confirmation email.
-  // Show a "check your inbox" screen instead of auto-logging in.
+  
   if (success) {
     return (
       <div className="container">
