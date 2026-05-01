@@ -52,10 +52,18 @@ export default function HomePage() {
         <h1>Community Posts</h1>
         {user ? (
           <Link to="/create" className="btn btn-primary">+ New Post</Link>
-        ) : (
-          <Link to="/login" className="btn btn-primary">Sign in to Post</Link>
-        )}
+        ) : null}
       </header>
+
+      {!user && (
+        <div className="signin-prompt" aria-live="polite">
+          <p>
+            Welcome to Community Posts — to start posting please{' '}
+            <Link to="/login" className="signin-link">log in</Link> or{' '}
+            <Link to="/signup" className="signin-link">sign up</Link>.
+          </p>
+        </div>
+      )}
 
       <div className="controls">
         <input

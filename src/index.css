@@ -787,3 +787,48 @@ hr {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* Sign-in prompt shown on the Home page when user is not authenticated */
+.signin-prompt {
+  background: rgba(255,255,255,0.04);
+  color: #dbeafe;
+  padding: 10px 14px;
+  border-radius: 10px;
+  max-width: 680px;
+  width: calc(100% - 48px);
+  box-sizing: border-box;
+  margin: 12px auto;
+  text-align: center;
+  display: block;
+  white-space: nowrap; /* prevent wrapping on wider screens */
+  overflow: hidden;
+  text-overflow: ellipsis; /* truncate if too long */
+}
+
+.signin-prompt p {
+  margin: 0;
+  font-size: 14px;
+  color: #e6eef8;
+  line-height: 1;
+}
+
+.signin-link {
+  color: #a78bfa;
+  font-weight: 600;
+  text-decoration: underline;
+  margin: 0 6px;
+}
+
+.signin-link:hover {
+  color: #c4b5fd;
+}
+
+/* On small screens allow wrapping so the message remains readable */
+@media (max-width: 520px) {
+  .signin-prompt {
+    white-space: normal;
+    width: calc(100% - 28px);
+    padding: 12px 14px;
+  }
+  .signin-prompt p { font-size: 13px; }
+}
