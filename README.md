@@ -1,10 +1,14 @@
 # Web Development Final Project - *Community Posts*
 
+Netlify Link: https://community-post.netlify.app/
+
+
 Submitted by: **Andshi Giraud**
+ZNum: Z23674475
 
 This web app: **It is a community website where users have to login in order to access the post area, they can create a post, delete, and comment on a post, and they are also allowed to vote on a post that they like.**
 
-Time spent: **X** hours spent in total
+Time spent: **64** hours spent in total
 
 ## Required Features
 

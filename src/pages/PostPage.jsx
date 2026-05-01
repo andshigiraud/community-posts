@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../context/AuthContext';
 
 function formatDate(dateString) {
   return new Date(dateString).toLocaleString();
@@ -18,6 +19,7 @@ function isValidUrl(url) {
 export default function PostPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [post, setPost] = useState(null);
   const [comments, setComments] = useState([]);
@@ -68,6 +70,8 @@ export default function PostPage() {
 
   async function handleUpvote() {
     if (!post) return;
+    // Anyone can upvote - no authentication required by default
+    // This increments the upvotes counter for the post
     const { data } = await supabase
       .from('posts')
       .update({ upvotes: post.upvotes + 1 })
@@ -81,11 +85,21 @@ export default function PostPage() {
   async function handleAddComment(e) {
     e.preventDefault();
     if (!newComment.trim()) return;
+    if (!user) {
+      alert('You must be logged in to comment.');
+      return;
+    }
+
     setSubmittingComment(true);
 
     const { data } = await supabase
       .from('comments')
-      .insert({ post_id: id, content: newComment.trim() })
+      .insert({ 
+        post_id: id, 
+        content: newComment.trim(),
+        user_id: user.id,
+        author_email: user.email,
+      })
       .select()
       .single();
 
@@ -140,6 +154,9 @@ export default function PostPage() {
   if (loading) return <div className="container"><p className="status-text">Loading...</p></div>;
   if (!post) return <div className="container"><p className="status-text">Post not found.</p></div>;
 
+  // Check if current user is the post owner
+  const isOwner = user && user.id === post.user_id;
+
   return (
     <div className="container">
       <Link to="/" className="back-link">← Back to feed</Link>
@@ -187,58 +204,75 @@ export default function PostPage() {
       ) : (
         <div className="post-detail">
           <h1>{post.title}</h1>
-          <div className="post-meta">
-            <span>{formatDate(post.created_at)}</span>
-            <button onClick={handleUpvote} className="upvote-btn">▲ {post.upvotes}</button>
+
+          <div className="post-meta-detail">
+            <div className="post-author-date">
+              <p><strong>Posted by:</strong> {post.author_email}</p>
+              <p><strong>Date:</strong> {formatDate(post.created_at)}</p>
+            </div>
           </div>
 
           <div className="post-actions">
-            <button className="btn" onClick={() => setEditing(true)}>Edit</button>
-            <button className="btn btn-danger" onClick={handleDelete}>Delete</button>
+            <button onClick={handleUpvote} className="upvote-btn">▲ {post.upvotes}</button>
+            {isOwner && (
+              <>
+                <button className="btn" onClick={() => setEditing(true)}>Edit</button>
+                <button className="btn btn-danger" onClick={handleDelete}>Delete</button>
+              </>
+            )}
           </div>
 
           {post.image_url && (
-            <img src={post.image_url} alt="Post" className="post-image" />
+            <img src={post.image_url} alt={post.title} className="post-image" />
           )}
 
           {post.content && (
-            <p className="post-content">{post.content}</p>
+            <div className="post-content">
+              {post.content}
+            </div>
           )}
+
+          <hr />
+
+          <div className="comments-section">
+            <h2>Comments</h2>
+
+            {user ? (
+              <form onSubmit={handleAddComment} className="comment-form">
+                <textarea
+                  value={newComment}
+                  onChange={(e) => setNewComment(e.target.value)}
+                  placeholder="Add a comment..."
+                  rows={3}
+                />
+                <button type="submit" className="btn btn-primary" disabled={submittingComment}>
+                  {submittingComment ? 'Posting...' : 'Post Comment'}
+                </button>
+              </form>
+            ) : (
+              <p style={{ color: '#6b7280' }}>
+                <Link to="/login" style={{ color: '#4f46e5' }}>Sign in</Link> to leave a comment.
+              </p>
+            )}
+
+            {comments.length === 0 ? (
+              <p className="status-text">No comments yet.</p>
+            ) : (
+              <ul className="comment-list">
+                {comments.map((comment) => (
+                  <li key={comment.id} className="comment-item">
+                    <div className="comment-header">
+                      <strong className="comment-author">{comment.author_email}</strong>
+                      <span className="comment-date">{formatDate(comment.created_at)}</span>
+                    </div>
+                    <p className="comment-content">{comment.content}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       )}
-
-      <section className="comments-section">
-        <h2>Comments ({comments.length})</h2>
-
-        <form onSubmit={handleAddComment} className="comment-form">
-          <textarea
-            value={newComment}
-            onChange={(e) => setNewComment(e.target.value)}
-            placeholder="Write a comment..."
-            rows={3}
-          />
-          <button
-            type="submit"
-            className="btn btn-primary"
-            disabled={submittingComment || !newComment.trim()}
-          >
-            {submittingComment ? 'Posting...' : 'Add Comment'}
-          </button>
-        </form>
-
-        {comments.length === 0 ? (
-          <p className="status-text">No comments yet. Be the first!</p>
-        ) : (
-          <ul className="comment-list">
-            {comments.map((comment) => (
-              <li key={comment.id} className="comment">
-                <p>{comment.content}</p>
-                <span className="comment-date">{formatDate(comment.created_at)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 
 export default function SignupPage() {
-  const { user, loading } = useAuth();
+  const { user, loading, setShowWelcome } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -14,7 +14,6 @@ export default function SignupPage() {
   const [success, setSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // Redirect away if already logged in
   useEffect(() => {
     if (!loading && user) navigate('/');
   }, [user, loading, navigate]);
@@ -40,6 +39,7 @@ export default function SignupPage() {
       setError(error.message);
     } else {
       setSuccess(true);
+      setShowWelcome(true);
     }
   }
 

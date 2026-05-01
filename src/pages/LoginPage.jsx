@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
-  const { user, loading } = useAuth();
+  const { user, loading, setShowWelcome } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -12,7 +12,6 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  
   useEffect(() => {
     if (!loading && user) navigate('/');
   }, [user, loading, navigate]);
@@ -28,18 +27,19 @@ export default function LoginPage() {
     if (error) {
       setError(error.message);
     } else {
+      setShowWelcome(true);
       navigate('/');
     }
   }
 
   async function handleOAuth(provider) {
-    setError('');
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider,
-      options: { redirectTo: window.location.origin },
-    });
-    if (error) setError(error.message);
-  }
+  setError('');
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo: `${window.location.origin}/` },
+  });
+  if (error) setError(error.message);
+}
 
   if (loading) return null;
 

@@ -1,12 +1,14 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../context/AuthContext';
 
 function formatDate(dateString) {
   return new Date(dateString).toLocaleString();
 }
 
 export default function HomePage() {
+  const { user, showWelcome, clearWelcome } = useAuth();
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -35,9 +37,24 @@ export default function HomePage() {
 
   return (
     <div className="container">
+      {showWelcome && (
+        <div className="welcome-banner">
+          <div className="welcome-content">
+            <h2>Welcome to Community Posts! 👋</h2>
+            <p>You're logged in as <strong>{user?.email}</strong></p>
+            <p>Share your ideas, engage with the community, and explore great content.</p>
+          </div>
+          <button onClick={clearWelcome} className="welcome-close">×</button>
+        </div>
+      )}
+
       <header className="page-header">
         <h1>Community Posts</h1>
-        <Link to="/create" className="btn btn-primary">+ New Post</Link>
+        {user ? (
+          <Link to="/create" className="btn btn-primary">+ New Post</Link>
+        ) : (
+          <Link to="/login" className="btn btn-primary">Sign in to Post</Link>
+        )}
       </header>
 
       <div className="controls">
@@ -70,8 +87,9 @@ export default function HomePage() {
                 {post.title}
               </Link>
               <div className="post-meta">
-                <span>{formatDate(post.created_at)}</span>
-                <span>▲ {post.upvotes}</span>
+                <span className="post-author">Posted by {post.author_email}</span>
+                <span className="post-date">{formatDate(post.created_at)}</span>
+                <span className="post-upvotes">▲ {post.upvotes}</span>
               </div>
             </li>
           ))}

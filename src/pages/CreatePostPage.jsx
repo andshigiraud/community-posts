@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../context/AuthContext';
 
 function isValidUrl(url) {
   try {
@@ -13,11 +14,26 @@ function isValidUrl(url) {
 
 export default function CreatePostPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  if (!user) {
+    return (
+      <div className="container">
+        <div className="create-form">
+          <h2>Sign in to create a post</h2>
+          <p>You must be logged in to create posts.</p>
+          <Link to="/login" className="btn btn-primary" style={{ textDecoration: 'none', textAlign: 'center', display: 'inline-block' }}>
+            Go to Login
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -39,6 +55,8 @@ export default function CreatePostPage() {
         title: title.trim(),
         content: content.trim() || null,
         image_url: imageUrl.trim() || null,
+        user_id: user.id,
+        author_email: user.email,
       })
       .select()
       .single();
