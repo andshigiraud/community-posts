@@ -2,17 +2,31 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import { usePreferences } from '../context/PreferencesContext';
+import Spinner from '../components/Spinner';
 
 function formatDate(dateString) {
   return new Date(dateString).toLocaleString();
 }
 
+const FLAG_FILTERS = [
+  { value: '',           label: 'All' },
+  { value: 'question',   label: '❓ Question' },
+  { value: 'opinion',    label: '💬 Opinion' },
+  { value: 'discussion', label: '🗣️ Discussion' },
+  { value: 'news',       label: '📰 News' },
+];
+
+const FLAG_LABELS = { question: 'Question', opinion: 'Opinion', discussion: 'Discussion', news: 'News' };
+
 export default function HomePage() {
   const { user, showWelcome, clearWelcome } = useAuth();
+  const { feedView } = usePreferences();
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState('created_at');
+  const [flagFilter, setFlagFilter] = useState('');
 
   useEffect(() => {
     fetchPosts();
@@ -20,20 +34,58 @@ export default function HomePage() {
 
   async function fetchPosts() {
     setLoading(true);
-    const { data, error } = await supabase
-      .from('posts')
-      .select('*')
-      .order(sortBy, { ascending: false });
-
-    if (!error && data) {
-      setPosts(data);
+    
+    // Fetch from all tables
+    const [postsResult, questionsResult, discussionsResult, opinionsResult, newsResult] = await Promise.all([
+      supabase.from('posts').select('*'),
+      supabase.from('questions').select('*'),
+      supabase.from('discussions').select('*'),
+      supabase.from('opinions').select('*'),
+      supabase.from('news').select('*'),
+    ]);
+    
+    let allPosts = [];
+    
+    // Add posts with type field
+    if (postsResult.data) {
+      allPosts = allPosts.concat(postsResult.data.map(p => ({ ...p, contentType: p.flag || 'posts' })));
     }
+    // Add questions with type 'question'
+    if (questionsResult.data) {
+      allPosts = allPosts.concat(questionsResult.data.map(p => ({ ...p, contentType: 'question' })));
+    }
+    // Add discussions with type 'discussion'
+    if (discussionsResult.data) {
+      allPosts = allPosts.concat(discussionsResult.data.map(p => ({ ...p, contentType: 'discussion' })));
+    }
+    // Add opinions with type 'opinion'
+    if (opinionsResult.data) {
+      allPosts = allPosts.concat(opinionsResult.data.map(p => ({ ...p, contentType: 'opinion' })));
+    }
+    // Add news with type 'news'
+    if (newsResult.data) {
+      allPosts = allPosts.concat(newsResult.data.map(p => ({ ...p, contentType: 'news' })));
+    }
+    
+    // Sort by the selected field
+    allPosts.sort((a, b) => {
+      const aVal = a[sortBy];
+      const bVal = b[sortBy];
+      if (typeof aVal === 'string') {
+        return bVal.localeCompare(aVal); // descending for strings
+      }
+      return (bVal || 0) - (aVal || 0); // descending for numbers
+    });
+    
+    setPosts(allPosts);
     setLoading(false);
   }
 
-  const filtered = posts.filter((p) =>
-    p.title.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = posts.filter((p) => {
+    const matchesSearch = p.title.toLowerCase().includes(search.toLowerCase());
+    const matchesFlag = !flagFilter || p.contentType === flagFilter;
+    return matchesSearch && matchesFlag;
+  });
 
   return (
     <div className="container">
@@ -50,9 +102,7 @@ export default function HomePage() {
 
       <header className="page-header">
         <h1>Community Posts</h1>
-        {user ? (
-          <Link to="/create" className="btn btn-primary">+ New Post</Link>
-        ) : null}
+        {user && <Link to="/create" className="btn btn-primary">+ New Post</Link>}
       </header>
 
       {!user && (
@@ -83,17 +133,53 @@ export default function HomePage() {
         </select>
       </div>
 
+      <div className="flag-filters">
+        {FLAG_FILTERS.map((f) => (
+          <button
+            key={f.value}
+            className={`flag-filter-btn${flagFilter === f.value ? ' flag-filter-active' : ''}${f.value ? ` flag-filter-${f.value}` : ''}`}
+            onClick={() => setFlagFilter(f.value)}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
       {loading ? (
-        <p className="status-text">Loading...</p>
+        <div className="spinner-center">
+          <Spinner size="lg" label="Loading posts…" />
+        </div>
       ) : filtered.length === 0 ? (
         <p className="status-text">No posts found.</p>
       ) : (
         <ul className="post-list">
           {filtered.map((post) => (
-            <li key={post.id} className="post-card">
-              <Link to={`/posts/${post.id}`} className="post-title">
+            <li key={post.id} className={`post-card${feedView === 'compact' ? ' post-card-compact' : ''}`}>
+              {(post.contentType !== 'posts' || post.referenced_post_id) && (
+                <div className="post-card-badges">
+                  {post.contentType !== 'posts' && (
+                    <span className={`flag-badge flag-${post.contentType}`}>{FLAG_LABELS[post.contentType]}</span>
+                  )}
+                  {post.referenced_post_id && (
+                    <span className="repost-badge">↩ Repost</span>
+                  )}
+                </div>
+              )}
+
+              <Link to={`/posts/${post.id}${post.contentType !== 'posts' ? `?type=${post.contentType}` : ''}`} className="post-title">
                 {post.title}
               </Link>
+
+              {feedView === 'full' && post.content && (
+                <p className="post-excerpt">
+                  {post.content.length > 220 ? post.content.slice(0, 220) + '…' : post.content}
+                </p>
+              )}
+
+              {feedView === 'full' && post.image_url && (
+                <img src={post.image_url} alt="" className="post-card-thumb" loading="lazy" />
+              )}
+
               <div className="post-meta">
                 <span className="post-author">Posted by {post.author_email}</span>
                 <span className="post-date">{formatDate(post.created_at)}</span>
