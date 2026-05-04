@@ -65,7 +65,7 @@ Here's a walkthrough of implemented user stories:
  <img src='./src/assets/community.gif' title='Video Walkthrough' width='' alt='Video Walkthrough' /> 
 
 - Deployment
- <img src='./src/assets/deployment.gif' title='Video Walkthrough' width='' alt='Video Walkthrough' /> 
+ <img src='./src/assets/deployment-u.gif' title='Video Walkthrough' width='' alt='Video Walkthrough' /> 
 
 GIF created with ...  
 [LiceCap] (https://www.cockos.com/licecap/) <!--For windows -->
