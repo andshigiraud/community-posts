@@ -30,41 +30,55 @@ export default function HomePage() {
 
   useEffect(() => {
     fetchPosts();
-  }, [sortBy]);
+  }, [sortBy, flagFilter]);
 
   async function fetchPosts() {
     setLoading(true);
     
-    // Fetch from all tables
-    const [postsResult, questionsResult, discussionsResult, opinionsResult, newsResult] = await Promise.all([
-      supabase.from('posts').select('*'),
-      supabase.from('questions').select('*'),
-      supabase.from('discussions').select('*'),
-      supabase.from('opinions').select('*'),
-      supabase.from('news').select('*'),
-    ]);
-    
+    // If a specific flag is selected, fetch only that table to guarantee strict filtering
     let allPosts = [];
-    
-    // Add posts with type field
-    if (postsResult.data) {
-      allPosts = allPosts.concat(postsResult.data.map(p => ({ ...p, contentType: p.flag || 'posts' })));
-    }
-    // Add questions with type 'question'
-    if (questionsResult.data) {
-      allPosts = allPosts.concat(questionsResult.data.map(p => ({ ...p, contentType: 'question' })));
-    }
-    // Add discussions with type 'discussion'
-    if (discussionsResult.data) {
-      allPosts = allPosts.concat(discussionsResult.data.map(p => ({ ...p, contentType: 'discussion' })));
-    }
-    // Add opinions with type 'opinion'
-    if (opinionsResult.data) {
-      allPosts = allPosts.concat(opinionsResult.data.map(p => ({ ...p, contentType: 'opinion' })));
-    }
-    // Add news with type 'news'
-    if (newsResult.data) {
-      allPosts = allPosts.concat(newsResult.data.map(p => ({ ...p, contentType: 'news' })));
+    if (flagFilter) {
+      const tmap = { question: 'questions', discussion: 'discussions', opinion: 'opinions', news: 'news' };
+      const table = tmap[flagFilter];
+      if (table) {
+        const res = await supabase.from(table).select('*');
+        if (res.error) console.error('Fetch filtered table error:', res.error);
+        if (res.data) allPosts = res.data.map(p => ({ ...p, contentType: flagFilter, source: table }));
+      } else {
+        // fallback: fetch posts table when flagFilter isn't mapped
+        const res = await supabase.from('posts').select('*');
+        if (res.data) allPosts = res.data.map(p => ({ ...p, contentType: p.flag || 'posts', source: 'posts' }));
+      }
+    } else {
+      // Fetch from all tables
+      const [postsResult, questionsResult, discussionsResult, opinionsResult, newsResult] = await Promise.all([
+        supabase.from('posts').select('*'),
+        supabase.from('questions').select('*'),
+        supabase.from('discussions').select('*'),
+        supabase.from('opinions').select('*'),
+        supabase.from('news').select('*'),
+      ]);
+      
+      // Add posts with type field
+      if (postsResult.data) {
+        allPosts = allPosts.concat(postsResult.data.map(p => ({ ...p, contentType: p.flag || 'posts', source: 'posts' })));
+      }
+      // Add questions with type 'question'
+      if (questionsResult.data) {
+        allPosts = allPosts.concat(questionsResult.data.map(p => ({ ...p, contentType: 'question', source: 'questions' })));
+      }
+      // Add discussions with type 'discussion'
+      if (discussionsResult.data) {
+        allPosts = allPosts.concat(discussionsResult.data.map(p => ({ ...p, contentType: 'discussion', source: 'discussions' })));
+      }
+      // Add opinions with type 'opinion'
+      if (opinionsResult.data) {
+        allPosts = allPosts.concat(opinionsResult.data.map(p => ({ ...p, contentType: 'opinion', source: 'opinions' })));
+      }
+      // Add news with type 'news'
+      if (newsResult.data) {
+        allPosts = allPosts.concat(newsResult.data.map(p => ({ ...p, contentType: 'news', source: 'news' })));
+      }
     }
     
     // Sort by the selected field
@@ -83,7 +97,12 @@ export default function HomePage() {
 
   const filtered = posts.filter((p) => {
     const matchesSearch = p.title.toLowerCase().includes(search.toLowerCase());
-    const matchesFlag = !flagFilter || p.contentType === flagFilter;
+    let matchesFlag = true;
+    if (flagFilter) {
+      // When a specific flag is selected, only show posts from that table (not posts table with matching flag)
+      const tableMap = { question: 'questions', discussion: 'discussions', opinion: 'opinions', news: 'news' };
+      matchesFlag = p.source === (tableMap[flagFilter] || 'posts');
+    }
     return matchesSearch && matchesFlag;
   });
 

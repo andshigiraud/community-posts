@@ -62,6 +62,12 @@ export default function PostPage() {
   const [submittingComment, setSubmittingComment] = useState(false);
   const [userLiked, setUserLiked] = useState(false);
   const [togglingLike, setTogglingLike] = useState(false);
+  const [commentLikesCounts, setCommentLikesCounts] = useState({});
+  const [commentUserLiked, setCommentUserLiked] = useState({});
+  const [postUnlikesCount, setPostUnlikesCount] = useState(0);
+  const [userUnliked, setUserUnliked] = useState(false);
+  const [commentUnlikesCounts, setCommentUnlikesCounts] = useState({});
+  const [commentUserUnliked, setCommentUserUnliked] = useState({});
 
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState('');
@@ -82,6 +88,7 @@ export default function PostPage() {
       fetchPost();
       fetchComments();
       fetchLikeState();
+      fetchUnlikeState();
     }
   }, [id, tableName, user?.id]);
 
@@ -106,6 +113,32 @@ export default function PostPage() {
     }
 
     setUserLiked((data?.length || 0) > 0);
+  }
+
+  async function fetchUnlikeState() {
+    // fetch post unlike count
+    const { count, error: countError } = await supabase
+      .from('post_unlikes')
+      .select('*', { head: true, count: 'exact' })
+      .eq('content_type', tableName)
+      .eq('post_id', String(id));
+    if (countError) console.error('Fetch post unlikes count error:', countError);
+    setPostUnlikesCount(count || 0);
+
+    if (!user) {
+      setUserUnliked(false);
+      return;
+    }
+
+    const { data: udata, error: uerr } = await supabase
+      .from('post_unlikes')
+      .select('id')
+      .eq('content_type', tableName)
+      .eq('post_id', String(id))
+      .eq('user_id', user.id)
+      .limit(1);
+    if (uerr) console.error('Fetch user unlike state error:', uerr);
+    setUserUnliked((udata?.length || 0) > 0);
   }
 
   async function fetchPost() {
@@ -151,8 +184,164 @@ export default function PostPage() {
       .eq(idColumnName, id)
       .order('created_at', { ascending: true });
 
+    // Initialize like/unlike counts and user-like/unlike state for comments
+    if (data) {
+      const ids = data.map((c) => String(c.id));
+      const likeCounts = {};
+      const unlikeCounts = {};
+      const userLikedMap = {};
+      const userUnlikedMap = {};
+
+      if (ids.length > 0) {
+        // Fetch like and unlike counts per comment (simple loop; acceptable for small lists)
+        for (const cid of ids) {
+          const { count: likeCount } = await supabase
+            .from('comment_likes')
+            .select('*', { head: true, count: 'exact' })
+            .eq('comment_table', commentTableName)
+            .eq('comment_id', cid);
+          likeCounts[cid] = likeCount || 0;
+
+          const { count: unlikeCount } = await supabase
+            .from('comment_unlikes')
+            .select('*', { head: true, count: 'exact' })
+            .eq('comment_table', commentTableName)
+            .eq('comment_id', cid);
+          unlikeCounts[cid] = unlikeCount || 0;
+        }
+
+        // If user is logged in, fetch which comments the user liked/unliked
+        if (user) {
+          const { data: liked } = await supabase
+            .from('comment_likes')
+            .select('comment_id')
+            .eq('comment_table', commentTableName)
+            .eq('user_id', user.id)
+            .in('comment_id', ids);
+          (liked || []).forEach((l) => { userLikedMap[String(l.comment_id)] = true; });
+
+          const { data: unliked } = await supabase
+            .from('comment_unlikes')
+            .select('comment_id')
+            .eq('comment_table', commentTableName)
+            .eq('user_id', user.id)
+            .in('comment_id', ids);
+          (unliked || []).forEach((l) => { userUnlikedMap[String(l.comment_id)] = true; });
+        }
+      }
+
+      setCommentLikesCounts(likeCounts);
+      setCommentUserLiked(userLikedMap);
+      setCommentUnlikesCounts(unlikeCounts);
+      setCommentUserUnliked(userUnlikedMap);
+    }
+
     if (data) setComments(data);
     setCommentsLoading(false);
+  }
+
+  async function handleLikeComment(commentId) {
+    if (!user) { alert('You must be logged in to like comments.'); return; }
+    const commentTableName = type === 'question' ? 'question_comments' : type === 'discussion' ? 'discussion_comments' : type === 'opinion' ? 'opinion_comments' : type === 'news' ? 'news_comments' : 'comments';
+    const cid = String(commentId);
+
+    // Insert like
+    const { error } = await supabase.from('comment_likes').insert({
+      comment_table: commentTableName,
+      comment_id: cid,
+      user_id: user.id,
+    });
+    if (error) { console.error('Like comment error:', error); alert(`Failed to like comment: ${error.message}`); return; }
+
+    // Recount and update comment upvotes
+    const { count } = await supabase
+      .from('comment_likes')
+      .select('*', { head: true, count: 'exact' })
+      .eq('comment_table', commentTableName)
+      .eq('comment_id', cid);
+
+    await supabase.from(commentTableName).update({ upvotes: count || 0 }).eq('id', cid);
+
+    setCommentLikesCounts((prev) => ({ ...prev, [cid]: count || 0 }));
+    setCommentUserLiked((prev) => ({ ...prev, [cid]: true }));
+  }
+
+  async function handleUnlikeComment(commentId) {
+    if (!user) { alert('You must be logged in to unlike comments.'); return; }
+    const commentTableName = type === 'question' ? 'question_comments' : type === 'discussion' ? 'discussion_comments' : type === 'opinion' ? 'opinion_comments' : type === 'news' ? 'news_comments' : 'comments';
+    const cid = String(commentId);
+
+    const { error } = await supabase
+      .from('comment_likes')
+      .delete()
+      .eq('comment_table', commentTableName)
+      .eq('comment_id', cid)
+      .eq('user_id', user.id);
+    if (error) { console.error('Unlike comment error:', error); alert(`Failed to unlike comment: ${error.message}`); return; }
+
+    const { count } = await supabase
+      .from('comment_likes')
+      .select('*', { head: true, count: 'exact' })
+      .eq('comment_table', commentTableName)
+      .eq('comment_id', cid);
+
+    await supabase.from(commentTableName).update({ upvotes: count || 0 }).eq('id', cid);
+
+    setCommentLikesCounts((prev) => ({ ...prev, [cid]: count || 0 }));
+    setCommentUserLiked((prev) => ({ ...prev, [cid]: false }));
+  }
+
+  async function handleAddCommentUnlike(commentId) {
+    if (!user) { alert('You must be logged in to unlike comments.'); return; }
+    const commentTableName = type === 'question' ? 'question_comments' : type === 'discussion' ? 'discussion_comments' : type === 'opinion' ? 'opinion_comments' : type === 'news' ? 'news_comments' : 'comments';
+    const cid = String(commentId);
+
+    // remove any existing like by this user
+    await supabase.from('comment_likes').delete()
+      .eq('comment_table', commentTableName)
+      .eq('comment_id', cid)
+      .eq('user_id', user.id);
+
+    const { error } = await supabase.from('comment_unlikes').insert({
+      comment_table: commentTableName,
+      comment_id: cid,
+      user_id: user.id,
+    });
+    if (error) { console.error('Add comment unlike error:', error); alert(`Failed to unlike comment: ${error.message}`); return; }
+
+    const { count } = await supabase
+      .from('comment_unlikes')
+      .select('*', { head: true, count: 'exact' })
+      .eq('comment_table', commentTableName)
+      .eq('comment_id', cid);
+
+    setCommentUnlikesCounts((prev) => ({ ...prev, [cid]: count || 0 }));
+    setCommentUserUnliked((prev) => ({ ...prev, [cid]: true }));
+    setCommentLikesCounts((prev) => ({ ...prev, [cid]: Math.max((prev[cid] || 0) - 1, 0) }));
+    setCommentUserLiked((prev) => ({ ...prev, [cid]: false }));
+  }
+
+  async function handleRemoveCommentUnlike(commentId) {
+    if (!user) { alert('You must be logged in to remove unlike from comments.'); return; }
+    const commentTableName = type === 'question' ? 'question_comments' : type === 'discussion' ? 'discussion_comments' : type === 'opinion' ? 'opinion_comments' : type === 'news' ? 'news_comments' : 'comments';
+    const cid = String(commentId);
+
+    const { error } = await supabase
+      .from('comment_unlikes')
+      .delete()
+      .eq('comment_table', commentTableName)
+      .eq('comment_id', cid)
+      .eq('user_id', user.id);
+    if (error) { console.error('Remove comment unlike error:', error); alert(`Failed to remove unlike: ${error.message}`); return; }
+
+    const { count } = await supabase
+      .from('comment_unlikes')
+      .select('*', { head: true, count: 'exact' })
+      .eq('comment_table', commentTableName)
+      .eq('comment_id', cid);
+
+    setCommentUnlikesCounts((prev) => ({ ...prev, [cid]: count || 0 }));
+    setCommentUserUnliked((prev) => ({ ...prev, [cid]: false }));
   }
 
   async function handleToggleLike() {
@@ -220,6 +409,104 @@ export default function PostPage() {
 
     setPost((prev) => ({ ...prev, upvotes: nextUpvotes }));
     setUserLiked((prev) => !prev);
+    setTogglingLike(false);
+  }
+
+  async function handleLikePost() {
+    if (userLiked) return;
+    if (!user) { alert('You must be logged in to like a post.'); return; }
+    setTogglingLike(true);
+    const { error } = await supabase.from('post_likes').insert({
+      content_type: tableName,
+      post_id: String(id),
+      user_id: user.id,
+    });
+    if (error) { console.error('Like error:', error); alert(`Failed to like post: ${error.message}`); setTogglingLike(false); return; }
+    // refresh count
+    const { count, error: countError } = await supabase
+      .from('post_likes')
+      .select('*', { count: 'exact', head: true })
+      .eq('content_type', tableName)
+      .eq('post_id', String(id));
+    if (countError) { console.error('Like count error:', countError); setTogglingLike(false); return; }
+    const nextUpvotes = count || 0;
+    await supabase.from(tableName).update({ upvotes: nextUpvotes }).eq('id', id);
+    setPost((prev) => ({ ...prev, upvotes: nextUpvotes }));
+    setUserLiked(true);
+    setTogglingLike(false);
+  }
+
+  async function handleUnlikePost() {
+    if (!userLiked) return;
+    if (!user) { alert('You must be logged in to unlike a post.'); return; }
+    setTogglingLike(true);
+    const { error } = await supabase.from('post_likes').delete()
+      .eq('content_type', tableName)
+      .eq('post_id', String(id))
+      .eq('user_id', user.id);
+    if (error) { console.error('Unlike error:', error); alert(`Failed to unlike post: ${error.message}`); setTogglingLike(false); return; }
+    const { count, error: countError } = await supabase
+      .from('post_likes')
+      .select('*', { count: 'exact', head: true })
+      .eq('content_type', tableName)
+      .eq('post_id', String(id));
+    if (countError) { console.error('Like count error:', countError); setTogglingLike(false); return; }
+    const nextUpvotes = count || 0;
+    await supabase.from(tableName).update({ upvotes: nextUpvotes }).eq('id', id);
+    setPost((prev) => ({ ...prev, upvotes: nextUpvotes }));
+    setUserLiked(false);
+    setTogglingLike(false);
+  }
+
+  async function handleAddPostUnlike() {
+    if (userUnliked) return;
+    if (!user) { alert('You must be logged in to unlike a post.'); return; }
+    setTogglingLike(true);
+    // remove any existing like
+    await supabase.from('post_likes').delete()
+      .eq('content_type', tableName)
+      .eq('post_id', String(id))
+      .eq('user_id', user.id);
+
+    const { error } = await supabase.from('post_unlikes').insert({
+      content_type: tableName,
+      post_id: String(id),
+      user_id: user.id,
+    });
+    if (error) { console.error('Add unlike error:', error); alert(`Failed to add unlike: ${error.message}`); setTogglingLike(false); return; }
+
+    const { count, error: countError } = await supabase
+      .from('post_unlikes')
+      .select('*', { count: 'exact', head: true })
+      .eq('content_type', tableName)
+      .eq('post_id', String(id));
+    if (countError) { console.error('Unlike count error:', countError); setTogglingLike(false); return; }
+
+    setPostUnlikesCount(count || 0);
+    setUserUnliked(true);
+    setUserLiked(false);
+    // reduce like count locally if present
+    setPost((prev) => ({ ...prev, upvotes: Math.max((prev.upvotes || 0) - 1, 0) }));
+    setTogglingLike(false);
+  }
+
+  async function handleRemovePostUnlike() {
+    if (!userUnliked) return;
+    if (!user) { alert('You must be logged in to remove unlike.'); return; }
+    setTogglingLike(true);
+    const { error } = await supabase.from('post_unlikes').delete()
+      .eq('content_type', tableName)
+      .eq('post_id', String(id))
+      .eq('user_id', user.id);
+    if (error) { console.error('Remove unlike error:', error); alert(`Failed to remove unlike: ${error.message}`); setTogglingLike(false); return; }
+    const { count, error: countError } = await supabase
+      .from('post_unlikes')
+      .select('*', { count: 'exact', head: true })
+      .eq('content_type', tableName)
+      .eq('post_id', String(id));
+    if (countError) { console.error('Unlike count error:', countError); setTogglingLike(false); return; }
+    setPostUnlikesCount(count || 0);
+    setUserUnliked(false);
     setTogglingLike(false);
   }
 
@@ -511,12 +798,21 @@ export default function PostPage() {
           </div>
 
           <div className="post-actions">
-            <button onClick={handleToggleLike} className="upvote-btn" disabled={togglingLike}>
-              {togglingLike
-                ? <><Spinner size="sm" label="" />{' '}Saving…</>
-                : userLiked
-                  ? `Unlike (${post.upvotes || 0})`
-                  : `Like (${post.upvotes || 0})`}
+            <button onClick={async () => {
+              // when liking, remove any existing explicit unlike
+              if (user) await supabase.from('post_unlikes').delete()
+                .eq('content_type', tableName)
+                .eq('post_id', String(id))
+                .eq('user_id', user.id);
+              handleLikePost();
+            }} className="btn" disabled={togglingLike || userLiked}>
+              👍 Like ({post.upvotes || 0})
+            </button>
+            <button onClick={async () => { handleAddPostUnlike(); }} className="btn" disabled={togglingLike || userUnliked}>
+              👎 Unlike ({postUnlikesCount || 0})
+            </button>
+            <button onClick={async () => { handleRemovePostUnlike(); }} className="btn" disabled={togglingLike || !userUnliked} style={{ marginLeft: '8px' }}>
+              ✖ Remove Unlike
             </button>
             {isOwner && (
               <>
@@ -628,15 +924,28 @@ export default function PostPage() {
               <p className="status-text comments-empty">No comments yet.</p>
             ) : (
               <ul className="comment-list">
-                {comments.map((comment) => (
-                  <li key={comment.id} className="comment-item">
-                    <div className="comment-header">
-                      <strong className="comment-author">{comment.author_email}</strong>
-                      <span className="comment-date">{formatDate(comment.created_at)}</span>
-                    </div>
-                    <p className="comment-content">{comment.content}</p>
-                  </li>
-                ))}
+                {comments.map((comment) => {
+                  const cid = String(comment.id);
+                  const liked = !!commentUserLiked[cid];
+                  const count = commentLikesCounts[cid] ?? comment.upvotes ?? 0;
+                  return (
+                    <li key={comment.id} className="comment-item">
+                      <div className="comment-header">
+                        <strong className="comment-author">{comment.author_email}</strong>
+                        <span className="comment-date">{formatDate(comment.created_at)}</span>
+                      </div>
+                      <p className="comment-content">{comment.content}</p>
+                      <div className="comment-actions">
+                        <button className="btn btn-sm" onClick={() => handleLikeComment(comment.id)} disabled={liked}>
+                          👍 Like {count ? `(${count})` : ''}
+                        </button>
+                        <button className="btn btn-sm" onClick={() => handleUnlikeComment(comment.id)} disabled={!liked}>
+                          👎 Unlike
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
